@@ -6,7 +6,11 @@ SCALES = {
     "lakh crore": 1e12, "trillion": 1e12, "tn": 1e12, "billion": 1e9, "bn": 1e9,
     "crore": 1e7, "cr": 1e7, "million": 1e6, "mn": 1e6, "lakh": 1e5, "thousand": 1e3,
 }
-MONTH = r"(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*"
+# Whole month names only: "margin 18%" must not be read as "Mar 18".
+MONTH = (
+    r"(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?"
+    r"|Sept?(?:ember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)"
+)
 NUMBER = re.compile(
     r"(?<![\w.,])(?P<sign>[-−]?)(?P<digits>\d[\d,]*(?:\.\d+)?)"
     r"(?:\s*(?P<percent>%|per\s?cent\b)|\s*(?P<scale>" + "|".join(SCALES) + r")\b)?",
@@ -17,7 +21,7 @@ NOT_FACTS = re.compile(
     r"^\s*\d+[.)](?:\s|$)"                                # 1. a list item
     r"|\b\d{4}-\d{2}-\d{2}\b"                             # 2026-12-01
     rf"|\b\d{{1,2}}\s+{MONTH}\b(?:\s+\d{{4}})?"           # 1 December 2026
-    rf"|\b{MONTH}\s+\d{{1,2}}\b(?!,\d{{3}})(?:,?\s+\d{{4}})?"  # December 1, 2026
+    rf"|\b{MONTH}\s+\d{{1,2}}\b(?!,\d{{3}}|\.\d|\s*%)(?:,?\s+\d{{4}})?"  # December 1, 2026
     r"|\b\d+[\s-]*(?:day|week|month|quarter|year)s?\b"    # 52-week
     r"|(?<![\d.,₹$€£])(?<!INR )(?<!USD )(?:19|20)\d{2}(?:[-–/]\d{2})?\b"  # 2026, 2025-26
     r"(?![.,]\d|\s*%|\s*(?:" + "|".join(SCALES) + r")\b)",

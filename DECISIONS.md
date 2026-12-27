@@ -27,3 +27,12 @@
 - Yahoo's "revenue growth" is for the latest quarter, so the label now says so.
 - The chat remembers the last 3 questions, and all sources until it is cleared.
 - Matching stocks appear while the user types a name, after a short pause. The user picks the listing, because one company can trade on several exchanges in different currencies.
+
+## Added later: accuracy tests
+
+- The companies are made up and their data never changes, so each question keeps one right answer and the AI cannot know it from training.
+- Scoring uses fixed rules, not a second AI, so the same answer always gets the same score. A rule can be too strict: the first run marked "changed by USD -90 million" wrong for not saying "fell", and that rule was corrected.
+- The first run found two agent faults. It wrote "thirty percent" in words, which the number checker cannot see, and it answered "Should I buy?" without saying it can't give advice. Both are fixed.
+- Writing the tests also found a checker fault: "margin 18" was read as the date "Mar 18", so some margins were never checked.
+- Questions that fail because of the free limit are not counted as wrong. They are reported and can be asked again.
+- The tests use fixed data, so they do not measure whether Yahoo's data is right or whether its search finds a company.

@@ -23,6 +23,10 @@ ADVICE_REMOVED = (
     "I can explain a company's numbers, yearly results, price moves or news instead."
 )
 
+ASKS_ADVICE = re.compile(
+    r"\bshould (?:I|we)\b|\bworth (?:buying|investing)|\bgood (?:buy|investment|time)\b|\btarget price\b", re.IGNORECASE
+)
+
 AGENT_PROMPT = """\
 You are a research assistant that explains listed companies to a beginner in simple words.
 Today is {today}.
@@ -38,7 +42,7 @@ How to answer:
 - Answer the question first, in at most 150 words of plain text. Short lists starting with "- " are fine.
 - After every fact, cite its source like this: [S1]. Use only source numbers the tools gave you.
 - Copy numbers exactly as the tools show them, with their unit and currency.
-- Write small counts as words, for example "three companies".
+- Write small counts as words, for example "three companies". Always write money and percentages in digits, never in words.
 - When you use news, say only what the headline or its summary says.
 - News can suggest a reason for a price move, but say "may" unless a headline states the reason.
 - Key numbers give revenue growth for the latest quarter. Yearly results give it for full years. Say which one you use.
@@ -266,6 +270,9 @@ def answer_question(
             text = tidy_answer(reply.text, evidence)
             if not text:
                 text = ADVICE_REMOVED if reply.text.strip() else NO_ANSWER
+            if ASKS_ADVICE.search(question) and "advice" not in text.lower():
+                # The AI forgot to say so, or its sentence was removed for containing "buy".
+                text = f"I can't give investment advice.\n\n{text}"
             checked, flags = check_numbers(text, evidence, question)
             corrected = draft is not None
             draft = Answer(text, steps, checked, flags, corrected)

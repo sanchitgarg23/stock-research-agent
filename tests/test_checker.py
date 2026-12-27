@@ -61,3 +61,8 @@ def test_find_numbers_reads_units():
 def test_same_source_is_added_once():
     evidence = Evidence()
     assert [evidence.add(Source("a", "1")), evidence.add(Source("b", "2")), evidence.add(Source("a", "1"))] == ["S1", "S2", "S1"]
+
+
+def test_words_that_start_like_a_month_do_not_hide_numbers():
+    text = "Profit margin 18.00%. Decline 12%. In May 15% was lost. On Mar 18 and December 1, 2026 it moved."
+    assert [n.text for n in find_numbers(text)] == ["18.00%", "12%", "15%"]

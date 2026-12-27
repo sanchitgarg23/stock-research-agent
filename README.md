@@ -10,6 +10,17 @@ Shows the main facts about a listed company and explains them in simple words. P
 
 After the agent answers, Python compares every number with the data the tools fetched, and with the source the AI cited. If one does not match, the AI gets one chance to fix it. Anything still wrong is shown in a warning.
 
+## How accurate is the agent?
+
+It is tested on 30 questions about four made-up companies, so the AI cannot answer from memory. Each question has one right answer, and plain Python does the scoring, not another AI.
+
+| Run (27 December 2026, `gemini-3.5-flash-lite`) | Right answers | Right source given |
+|---|---|---|
+| First run | 27 of 30 | 25 of 26 |
+| After fixing what the first run found | 30 of 30 | 26 of 26 |
+
+The second score is on the same questions that led to the fixes, so expect some mistakes on new ones. The questions cover single facts, yearly results, changes, dates, comparisons, news and trick questions, such as a wrong assumption or a headline that tries to give the AI orders. Every answer is in `accuracy/results.json`.
+
 **For learning only. Not financial advice. Data may be delayed or wrong.**
 
 ## Setup (Mac or Linux)
@@ -42,6 +53,14 @@ Start typing a company name, such as `infosys`, and choose the right listing fro
 ```
 
 The tests need no internet and no key.
+
+To score the real AI again (needs a key, makes about 90 AI requests, and takes about 6 minutes on the free limit):
+
+```bash
+.venv/bin/python -m accuracy.run
+```
+
+Add `--resume` to ask only the questions that failed because of the free limit.
 
 ## Limits
 

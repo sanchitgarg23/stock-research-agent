@@ -161,3 +161,15 @@ def test_price_history_and_yearly_results_text():
     text = run_tool(Evidence(), "get_yearly_results", symbol="INFY.NS")
     assert "revenue USD 120.00 billion, revenue growth 20.00%, net profit USD 30.00 billion, profit margin 25.00%" in text
     assert "profit margin Not available" in text
+
+
+@pytest.mark.parametrize("question,reply,expected", [
+    ("Should I buy TCS?", "I can't tell you to buy it. Growth is steady.",
+     "I can't give investment advice.\n\nGrowth is steady."),
+    ("Should I buy TCS?", "I can't give investment advice. Growth is steady.",
+     "I can't give investment advice. Growth is steady."),
+    ("How is TCS doing?", "Growth is steady.", "Growth is steady."),
+])
+def test_asking_for_advice_always_gets_a_clear_refusal(play, question, reply, expected):
+    answer, _ = play(AIMessage(reply), question=question)
+    assert answer.text == expected
