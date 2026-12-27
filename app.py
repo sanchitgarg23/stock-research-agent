@@ -1,12 +1,15 @@
 """The screen. Start it with: python -m streamlit run app.py"""
 import re
 from concurrent.futures import ThreadPoolExecutor
+from types import SimpleNamespace
 from urllib.parse import quote
 
 import streamlit as st
 
+import agent
 import market_data
 import research
+from checker import CITATION, Evidence
 from models import Facts, NewsItem
 from sample import SAMPLE_INFO, SAMPLE_PEERS, SAMPLE_SYMBOL, sample_prices
 
@@ -22,6 +25,25 @@ def cached_fetch(symbol: str):
 @st.cache_data(ttl=15 * 60, show_spinner=False)
 def cached_news(symbol: str):
     return market_data.fetch_news(symbol)
+
+
+@st.cache_data(ttl=15 * 60, show_spinner=False)
+def cached_results(symbol: str):
+    return market_data.fetch_results(symbol)
+
+
+@st.cache_data(ttl=15 * 60, show_spinner=False)
+def cached_search(name: str):
+    return market_data.search_symbols(name)
+
+
+# The agent uses the same saved data as the other tabs.
+AGENT_DATA = SimpleNamespace(
+    fetch=cached_fetch,
+    fetch_news=cached_news,
+    fetch_results=cached_results,
+    search_symbols=cached_search,
+)
 
 
 def plain(text: str) -> str:
@@ -269,14 +291,86 @@ def compare_tab() -> None:
         show_comparison(st.session_state["compared"])
 
 
+def with_links(text: str, sources: list) -> str:
+    """Show the answer as plain text, but make [S1] a link if that source has one."""
+    shown, position = "", 0
+    for match in CITATION.finditer(text):
+        shown += plain(text[position:match.start()])
+        url = sources[int(match[1]) - 1].url
+        shown += link(match[0], url) if url else plain(match[0])
+        position = match.end()
+    return shown + plain(text[position:])
+
+
+def show_answer(answer: agent.Answer, sources: list) -> None:
+    if answer.error:
+        st.error(plain(answer.error))
+        return
+    # Two spaces keep single line breaks, which Markdown would otherwise join.
+    st.markdown(with_links(answer.text, sources).replace("\n", "  \n"))
+    if answer.flags:
+        problems = "\n".join(f"- **{plain(flag.number)}**: {flag.problem}" for flag in answer.flags)
+        st.warning(f"Do not rely on these numbers:\n{problems}")
+    elif answer.checked:
+        fixed = " after one correction" if answer.corrected else ""
+        count = "1 number was" if answer.checked == 1 else f"{answer.checked} numbers were"
+        st.caption(f"✓ {count} checked and found in the fetched data{fixed}.")
+
+    cited = sorted({int(number) for number in CITATION.findall(answer.text)})
+    if cited:
+        with st.expander("Sources"):
+            for number in cited:
+                source = sources[number - 1]
+                label = link(source.label, source.url) if source.url else plain(source.label)
+                st.markdown(f"S{number}: {label}")
+    if answer.steps:
+        with st.expander("What the agent did"):
+            st.markdown("\n".join(f"{n}. {plain(step)}" for n, step in enumerate(answer.steps, start=1)))
+
+
+def ask_tab() -> None:
+    st.write("Ask about any listed company. The AI decides what to look up, and Python checks its numbers.")
+    st.caption(
+        'Try: "Why did TCS fall this year?", "Is Infosys growing faster than Wipro?" '
+        'or "How has Apple\'s debt changed?"'
+    )
+    chat = st.session_state.setdefault("chat", [])
+    evidence = st.session_state.setdefault("evidence", Evidence())
+    for question, answer in chat:
+        with st.chat_message("user"):
+            st.markdown(plain(question))
+        with st.chat_message("assistant"):
+            show_answer(answer, evidence.sources)
+
+    conversation = st.container()
+    question = st.chat_input("Ask a question", max_chars=500)
+    if question and question.strip():
+        with conversation:
+            with st.chat_message("user"):
+                st.markdown(plain(question))
+            with st.chat_message("assistant"), st.status("Researching...") as status:
+                history = [(q, a.text) for q, a in chat if not a.error]
+                answer = agent.answer_question(
+                    question, history, evidence, AGENT_DATA,
+                    on_step=lambda step: status.write(plain(step)),
+                )
+        chat.append((question, answer))
+        st.rerun()
+    if chat and st.button("Clear chat"):
+        del st.session_state["chat"], st.session_state["evidence"]
+        st.rerun()
+
+
 st.set_page_config(page_title="Stock Research Agent")
 st.title("Stock Research Agent")
 st.write("Understand a company's key numbers.")
 
-one, several = st.tabs(["One company", "Compare companies"])
+one, several, ask = st.tabs(["One company", "Compare companies", "Ask the agent"])
 with one:
     one_company_tab()
 with several:
     compare_tab()
+with ask:
+    ask_tab()
 
 st.caption(DISCLAIMER)

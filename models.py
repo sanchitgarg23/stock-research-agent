@@ -50,3 +50,19 @@ class Comparison(BaseModel):
     overview: str = Field(description="Two simple sentences on how the companies differ")
     differences: list[str] = Field(default_factory=list, description="At most 3")
     check_next: list[str] = Field(default_factory=list, description="At most 3")
+
+
+class YearResult(BaseModel):
+    """One financial year. None means not available."""
+    year_end: str
+    revenue: float | None = None
+    net_profit: float | None = None
+    total_debt: float | None = None
+    free_cash_flow: float | None = None
+
+
+class Match(BaseModel):
+    """One company found by name."""
+    symbol: str
+    name: str
+    exchange: str

@@ -4,6 +4,11 @@ Shows the main facts about a listed company and explains them in simple words. P
 
 - **One company:** price, chart, key numbers, an AI explanation, and recent news where every AI point links to its source.
 - **Compare companies:** 2 to 4 companies side by side, with a chart where each starts at 100.
+- **Ask the agent:** ask a question in plain words. The AI chooses which tools to use (company search, key numbers, price history, yearly results, news and a calculator), then answers with sources.
+
+## How the number checker works
+
+After the agent answers, Python compares every number with the data the tools fetched, and with the source the AI cited. If one does not match, the AI gets one chance to fix it. Anything still wrong is shown in a warning.
 
 **For learning only. Not financial advice. Data may be delayed or wrong.**
 
@@ -44,5 +49,7 @@ The tests need no internet and no key.
 - Past prices are adjusted by Yahoo for dividends and splits, so the 1-year change and the 52-week high and low can differ from other sites.
 - For a company listed less than a year ago, "1-year" means since its first available price.
 - Yahoo chooses the news, and some headlines are about other companies. The AI is told to skip those, and it only sees headlines and short summaries, not full articles.
-- The AI can make mistakes. Sentences containing buy, sell, hold or target price are removed, but its other claims are not checked automatically.
+- The number checker covers only the agent's answers. It does not check words, dates, or whether "rose" should be "fell", so the AI can still be wrong.
+- The agent uses up to 8 AI requests per question, so the free limit can run out quickly.
+- Sentences containing buy, sell, hold or target price are removed from every AI answer.
 - Google may use content sent on its free tier to improve its products. Do not use private notes with a free key.

@@ -2,6 +2,7 @@
 import re
 
 import llm
+from checker import SENTENCE_END
 from models import Comparison, Explanation, Facts, NewsItem, NewsPoint, NewsSummary
 
 NOT_AVAILABLE = "Not available"
@@ -73,7 +74,7 @@ def number_rows(facts: Facts) -> dict[str, str]:
         "52-week low (close)": money(facts.low_52w, facts.currency),
         "Market value": big_money(facts.market_cap, facts.currency),
         "P/E (price compared with profit)": NOT_AVAILABLE if facts.pe is None else f"{facts.pe:,.2f}",
-        "Revenue growth": percent(facts.revenue_growth_pct),
+        "Revenue growth (latest quarter, from a year ago)": percent(facts.revenue_growth_pct),
         "Profit margin": percent(facts.profit_margin_pct),
         "Debt compared with equity": percent(facts.debt_to_equity),
     }
@@ -97,8 +98,13 @@ def facts_to_text(facts: Facts) -> str:
 
 
 def remove_advice(text: str) -> str:
-    sentences = re.split(r"(?<=[.!?])\s+", text.strip())
-    return " ".join(s for s in sentences if not ADVICE.search(s))
+    """Remove sentences that give advice, keeping the line breaks."""
+    lines = []
+    for line in text.strip().splitlines():
+        kept = " ".join(s for s in SENTENCE_END.split(line) if not ADVICE.search(s))
+        if kept or not line.strip():
+            lines.append(kept)
+    return "\n".join(lines).strip()
 
 
 def tidy(items: list[str]) -> list[str]:

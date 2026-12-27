@@ -165,3 +165,36 @@ def test_start_at_100_matches_hand_calculation():
 def test_start_at_100_with_no_shared_days_is_empty():
     assert market_data.start_at_100({"A": pd.Series([1.0], index=pd.to_datetime(["2026-01-01"])),
                                      "B": pd.Series([], index=pd.to_datetime([]), dtype=float)}).empty
+
+
+def test_yearly_results(monkeypatch):
+    days = pd.to_datetime(["2025-03-31", "2026-03-31", "2024-03-31"])
+
+    class FakeTicker:
+        info = {"currency": "INR", "financialCurrency": "USD"}
+        income_stmt = pd.DataFrame([[100.0, 120.0, math.nan]], index=["Total Revenue"], columns=days)
+        balance_sheet = pd.DataFrame([[5.0, 0.0, math.nan]], index=["Total Debt"], columns=days)
+        cashflow = pd.DataFrame()
+
+        def __init__(self, symbol):
+            pass
+
+    monkeypatch.setattr(market_data.yf, "Ticker", FakeTicker)
+    currency, years = market_data.fetch_results("INFY.NS")
+    assert currency == "USD"
+    assert [(y.year_end, y.revenue, y.total_debt, y.net_profit) for y in years] == [
+        ("2026-03-31", 120, 0, None), ("2025-03-31", 100, 5, None)]
+
+
+def test_search_keeps_only_shares_indexes_and_funds(monkeypatch):
+    class FakeSearch:
+        quotes = [
+            {"symbol": "AAPL", "longname": "Apple Inc.", "exchDisp": "NASDAQ", "quoteType": "EQUITY"},
+            {"symbol": "SAAPL=F", "quoteType": "FUTURE"},
+        ]
+
+        def __init__(self, *args, **kwargs):
+            pass
+
+    monkeypatch.setattr(market_data.yf, "Search", FakeSearch)
+    assert [m.symbol for m in market_data.search_symbols("apple")] == ["AAPL"]

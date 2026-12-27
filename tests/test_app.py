@@ -3,6 +3,7 @@ from pathlib import Path
 import pandas as pd
 import pytest
 import streamlit as st
+from langchain_core.messages import AIMessage
 from streamlit.testing.v1 import AppTest
 
 import llm
@@ -204,3 +205,42 @@ def test_comparison_needs_two_companies(monkeypatch, text, message):
     page = compare_symbols(text)
     assert message in page.error[-1].value
     assert not page.table
+
+
+def ask_agent(page, question, monkeypatch, *replies):
+    waiting = list(replies)
+    monkeypatch.setattr(llm, "chat", lambda *args: waiting.pop(0) if len(waiting) > 1 else waiting[0])
+    page.chat_input[0].set_value(question).run()
+    assert not page.exception
+    return page
+
+
+def look_up(*names):
+    return AIMessage("", tool_calls=[{"name": n, "args": {"symbol": "A.NS"}, "id": n} for n in names])
+
+
+def test_chat_shows_checked_answer_sources_and_steps(monkeypatch):
+    fake_yahoo(monkeypatch, news=[STORY])
+    page = ask_agent(open_page(), "Why?", monkeypatch, look_up("get_key_numbers", "get_news"),
+                     AIMessage("It rose 10% [S1].\n- It opened a plant [S2]."))
+    text = all_text(page)
+    assert "It rose 10%" in text and "1 number was checked and found" in text
+    assert "Key numbers for A.NS" in text and "Got news for A.NS" in text
+    assert text.count("https://example.com/a%281%29") == 2  # in the answer and in Sources
+    assert not page.warning
+
+
+def test_chat_warns_about_a_wrong_number(monkeypatch):
+    fake_yahoo(monkeypatch)
+    page = ask_agent(open_page(), "Why?", monkeypatch, look_up("get_key_numbers"), AIMessage("It rose 55% [S1]."))
+    assert "55%" in page.warning[0].value and "not found in the data" in page.warning[0].value
+    assert "checked and found" not in all_text(page)
+
+
+def test_chat_without_key_shows_message_and_can_be_cleared():
+    page = open_page()
+    page.chat_input[0].set_value("Why?").run()
+    assert not page.exception
+    assert "is missing" in page.error[0].value
+    click(page, "Clear chat")
+    assert not page.error and not page.chat_message

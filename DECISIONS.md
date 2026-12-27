@@ -17,3 +17,13 @@
 - Researching a company now makes two AI requests (numbers and news) instead of one. A comparison makes one.
 - The comparison chart starts every company at 100, because prices in different currencies cannot share one scale. Days when only some exchanges were open use the last known price.
 - If one symbol in a comparison fails, the rest are still compared, as long as 2 remain.
+
+## Added later: the agent and number checker
+
+- The agent is a short loop in `agent.py`, not a ready-made framework agent, so its limits are easy to see and test: 8 AI requests and 15 tool calls per question.
+- The AI may not do its own arithmetic. Its calculator accepts only numbers that a tool has already returned.
+- A number passes if it matches the data after rounding or changing units (8.95 trillion and 8.95 lakh crore). It must also be in the source cited beside it, which catches a right number given to the wrong company.
+- Dates, years and lengths of time are not checked. Numbers from the user's own question are not blamed on the AI.
+- Results can be in a different currency from the share price (Infosys reports in US dollars), so yearly results show their own currency.
+- Yahoo's "revenue growth" is for the latest quarter, so the label now says so.
+- The chat remembers the last 3 questions, and all sources until it is cleared.

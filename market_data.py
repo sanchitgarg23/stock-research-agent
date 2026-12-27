@@ -7,7 +7,7 @@ import pandas as pd
 import yfinance as yf
 from yfinance.exceptions import YFTickerMissingError
 
-from models import Facts, NewsItem
+from models import Facts, Match, NewsItem, YearResult
 
 
 def _number(value, times: float = 1):
@@ -137,3 +137,49 @@ def start_at_100(prices: dict[str, pd.Series]) -> pd.DataFrame:
     # Fill days when only some exchanges were open with the last known price.
     table = pd.DataFrame(columns).sort_index().ffill().dropna()
     return table if table.empty else table / table.iloc[0] * 100
+
+
+def fetch_results(symbol: str) -> tuple[str | None, list[YearResult]]:
+    """Return the reporting currency and yearly results, newest first.
+
+    The reporting currency can differ from the share price currency: Infosys
+    trades in rupees in India but reports its results in US dollars.
+    """
+    rows = {
+        "revenue": ("income_stmt", "Total Revenue"),
+        "net_profit": ("income_stmt", "Net Income"),
+        "total_debt": ("balance_sheet", "Total Debt"),
+        "free_cash_flow": ("cashflow", "Free Cash Flow"),
+    }
+    ticker = yf.Ticker(clean_symbol(symbol))
+    years: dict[str, dict] = {}
+    try:
+        currency = (ticker.info or {}).get("financialCurrency")
+        for field, (table_name, row) in rows.items():
+            table = getattr(ticker, table_name)
+            if table is None or row not in table.index:
+                continue
+            for day, value in table.loc[row].items():
+                number = _number(value)
+                if number is not None:
+                    years.setdefault(f"{day:%Y-%m-%d}", {})[field] = number
+    except Exception as error:
+        raise MarketDataError(NOT_FOUND if _is_404(error) else NOT_RESPONDING) from error
+    return currency, [YearResult(year_end=day, **years[day]) for day in sorted(years, reverse=True)]
+
+
+def search_symbols(name: str) -> list[Match]:
+    """Find stock symbols from a company name."""
+    try:
+        quotes = yf.Search(name, max_results=8, news_count=0).quotes
+    except Exception as error:
+        raise MarketDataError(NOT_RESPONDING) from error
+    return [
+        Match(
+            symbol=quote["symbol"],
+            name=quote.get("longname") or quote.get("shortname") or quote["symbol"],
+            exchange=quote.get("exchDisp") or "",
+        )
+        for quote in quotes
+        if quote.get("symbol") and quote.get("quoteType") in {"EQUITY", "INDEX", "ETF"}
+    ]

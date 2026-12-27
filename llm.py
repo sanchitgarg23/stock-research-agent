@@ -19,6 +19,12 @@ def get_llm():
     return init_chat_model(model, temperature=0, timeout=60, max_retries=2)
 
 
+def chat(messages: list, tools: list, allow_tools: bool = True):
+    """Send a conversation. The model answers, or asks to use some of the tools."""
+    choice = None if allow_tools else "none"
+    return get_llm().bind_tools(tools, tool_choice=choice).invoke(messages)
+
+
 def ask(system: str, user: str, schema):
     """Send one request and get back a filled-in Pydantic object."""
     result = get_llm().with_structured_output(schema).invoke(

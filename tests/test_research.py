@@ -35,7 +35,7 @@ def test_rupee_stock_never_shows_dollar(facts):
 def test_missing_items_are_marked_not_zero():
     text = research.facts_to_text(make_facts("X.NS", {}, [1, 2]))
     assert "Market value: not available" in text
-    assert "Revenue growth: not available" in text
+    assert "Revenue growth (latest quarter, from a year ago): not available" in text
     assert "Sector: not available" in text
 
 
