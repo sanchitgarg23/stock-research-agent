@@ -7,7 +7,7 @@ import pandas as pd
 import yfinance as yf
 from yfinance.exceptions import YFTickerMissingError
 
-from models import Facts
+from models import Facts, NewsItem
 
 
 def _number(value, times: float = 1):
@@ -42,6 +42,7 @@ def make_facts(symbol: str, info: dict, closes: list[float]) -> Facts:
 INVALID_SYMBOL = "Enter a valid stock symbol."
 NOT_FOUND = "No data found. For NSE stocks add .NS, for example TCS.NS."
 NOT_RESPONDING = "Yahoo Finance is not responding. Try again in a few minutes."
+COMPARE_COUNT = "Enter 2 to 4 different symbols, separated by commas."
 
 # By default yfinance hides connection problems and returns an empty table,
 # which would look the same as "symbol not found".
@@ -85,3 +86,54 @@ def fetch(symbol: str) -> tuple[Facts, pd.Series]:
             raise MarketDataError(NOT_RESPONDING) from error
         info = {}  # prices exist but there is no company page
     return make_facts(symbol, info, prices.tolist()), prices
+
+
+def make_news(raw: list) -> list[NewsItem]:
+    """Tidy Yahoo's news. Items without a title or a normal web link are dropped."""
+    items = []
+    for entry in raw or []:
+        content = (entry or {}).get("content") or {}
+        title = " ".join(str(content.get("title") or "").split())
+        links = [(content.get(key) or {}).get("url") for key in ("canonicalUrl", "clickThroughUrl")]
+        url = next((u for u in links if u and u.startswith(("https://", "http://"))), None)
+        if not title or not url:
+            continue
+        published = pd.to_datetime(content.get("pubDate"), utc=True, errors="coerce")
+        items.append(NewsItem(
+            title=title,
+            url=url,
+            publisher=(content.get("provider") or {}).get("displayName"),
+            published=None if pd.isna(published) else published.to_pydatetime(),
+            summary=content.get("summary") or None,
+        ))
+    oldest = datetime.min.replace(tzinfo=timezone.utc)
+    return sorted(items, key=lambda item: item.published or oldest, reverse=True)
+
+
+def fetch_news(symbol: str) -> list[NewsItem]:
+    try:
+        return make_news(yf.Ticker(clean_symbol(symbol)).news)
+    except MarketDataError:
+        raise
+    except Exception as error:
+        raise MarketDataError(NOT_RESPONDING) from error
+
+
+def split_symbols(text: str) -> list[str]:
+    """Turn "TCS.NS, infy.ns" into clean symbols, without repeats."""
+    symbols = list(dict.fromkeys(clean_symbol(part) for part in text.split(",") if part.strip()))
+    if not 2 <= len(symbols) <= 4:
+        raise MarketDataError(COMPARE_COUNT)
+    return symbols
+
+
+def start_at_100(prices: dict[str, pd.Series]) -> pd.DataFrame:
+    """Rescale prices to start at 100 on the first day that every company has one."""
+    columns = {}
+    for symbol, series in prices.items():
+        # Exchanges use different time zones, so compare by calendar day.
+        days = pd.DatetimeIndex([pd.Timestamp(day.date()) for day in series.index])
+        columns[symbol] = pd.Series(series.to_numpy(), index=days).groupby(level=0).last()
+    # Fill days when only some exchanges were open with the last known price.
+    table = pd.DataFrame(columns).sort_index().ffill().dropna()
+    return table if table.empty else table / table.iloc[0] * 100

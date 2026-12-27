@@ -25,3 +25,28 @@ class Explanation(BaseModel):
     strengths: list[str] = Field(default_factory=list, description="At most 3")
     risks: list[str] = Field(default_factory=list, description="At most 3")
     check_next: list[str] = Field(default_factory=list, description="At most 3")
+
+
+class NewsItem(BaseModel):
+    title: str
+    url: str
+    publisher: str | None = None
+    published: datetime | None = None
+    summary: str | None = None
+
+
+class NewsPoint(BaseModel):
+    text: str = Field(description="One simple sentence about what happened")
+    sources: list[int] = Field(description="Numbers of the headlines this point comes from")
+
+
+class NewsSummary(BaseModel):
+    points: list[NewsPoint] = Field(
+        default_factory=list, description="At most 4. Empty if no headline is about the company"
+    )
+
+
+class Comparison(BaseModel):
+    overview: str = Field(description="Two simple sentences on how the companies differ")
+    differences: list[str] = Field(default_factory=list, description="At most 3")
+    check_next: list[str] = Field(default_factory=list, description="At most 3")

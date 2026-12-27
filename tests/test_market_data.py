@@ -9,7 +9,7 @@ from market_data import MarketDataError, clean_symbol, fetch, make_facts
 from sample import SAMPLE_INFO, sample_prices
 
 
-def fake_ticker(monkeypatch, closes=(), info=None, history_error=None, info_error=None):
+def fake_ticker(monkeypatch, closes=(), info=None, history_error=None, info_error=None, news=None):
     class FakeTicker:
         def __init__(self, symbol):
             pass
@@ -25,6 +25,12 @@ def fake_ticker(monkeypatch, closes=(), info=None, history_error=None, info_erro
             if info_error:
                 raise info_error
             return info or {}
+
+        @property
+        def news(self):
+            if isinstance(news, Exception):
+                raise news
+            return news
 
     monkeypatch.setattr(market_data.yf, "Ticker", FakeTicker)
 
@@ -101,3 +107,61 @@ def test_sample_is_250_repeatable_prices():
     assert len(prices) == 250
     assert prices.equals(sample_prices())
     assert make_facts("SAMPLE.NS", SAMPLE_INFO, prices.tolist()).currency == "INR"
+
+
+def story(title="T", url="https://example.com/a", date="2026-12-01T10:00:00Z"):
+    return {"content": {"title": title, "canonicalUrl": {"url": url}, "pubDate": date,
+                        "provider": {"displayName": "Paper"}, "summary": ""}}
+
+
+def test_news_is_tidied_and_newest_first(monkeypatch):
+    fake_ticker(monkeypatch, news=[
+        story("Old"), story("New", date="2026-12-05T10:00:00Z"), story("No date", date=None),
+        story(""), story("Bad link", url="javascript:alert(1)"), {"content": None}, None,
+    ])
+    news = market_data.fetch_news("TCS.NS")
+    assert [item.title for item in news] == ["New", "Old", "No date"]
+    assert news[0].publisher == "Paper"
+    assert news[2].published is None
+
+
+def test_news_falls_back_to_second_link():
+    entry = story(url=None)
+    entry["content"]["clickThroughUrl"] = {"url": "https://example.com/b"}
+    assert market_data.make_news([entry])[0].url == "https://example.com/b"
+
+
+def test_no_news_is_an_empty_list(monkeypatch):
+    fake_ticker(monkeypatch, news=None)
+    assert market_data.fetch_news("TCS.NS") == []
+
+
+def test_news_failure_message(monkeypatch):
+    fake_ticker(monkeypatch, news=YFRateLimitError())
+    with pytest.raises(MarketDataError, match="not responding"):
+        market_data.fetch_news("TCS.NS")
+
+
+def test_split_symbols():
+    assert market_data.split_symbols("tcs.ns, INFY.NS,, tcs.ns ,") == ["TCS.NS", "INFY.NS"]
+
+
+@pytest.mark.parametrize("text", ["", "A", "A, a", "A,B,C,D,E"])
+def test_compare_needs_two_to_four_symbols(text):
+    with pytest.raises(MarketDataError, match="Enter 2 to 4 different symbols"):
+        market_data.split_symbols(text)
+
+
+def test_start_at_100_matches_hand_calculation():
+    # A starts a day earlier, so both must start at 100 on 2 January.
+    # B's exchange is shut on 3 January, so its last price is carried forward.
+    a = pd.Series([50.0, 100, 110, 120], index=pd.date_range("2026-01-01", periods=4, tz="Asia/Kolkata"))
+    b = pd.Series([20.0, 10], index=pd.DatetimeIndex(["2026-01-02", "2026-01-04"], tz="America/New_York"))
+    table = market_data.start_at_100({"A": a, "B": b})
+    assert table["A"].round(6).tolist() == [100, 110, 120]
+    assert table["B"].tolist() == [100, 100, 50]
+
+
+def test_start_at_100_with_no_shared_days_is_empty():
+    assert market_data.start_at_100({"A": pd.Series([1.0], index=pd.to_datetime(["2026-01-01"])),
+                                     "B": pd.Series([], index=pd.to_datetime([]), dtype=float)}).empty

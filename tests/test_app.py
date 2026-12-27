@@ -7,7 +7,7 @@ from streamlit.testing.v1 import AppTest
 
 import llm
 import market_data
-from models import Explanation
+from models import Comparison, Explanation, NewsPoint, NewsSummary
 
 APP = str(Path(__file__).parent.parent / "app.py")
 DISCLAIMER = "For learning only. Not financial advice. Data may be delayed or wrong."
@@ -70,6 +70,7 @@ def test_real_symbol_flow_and_15_minute_cache(monkeypatch):
 
     class FakeTicker:
         info = {"longName": "Test Company", "currency": "INR"}
+        news = []
 
         def __init__(self, symbol):
             fetches.append(symbol)
@@ -87,7 +88,7 @@ def test_real_symbol_flow_and_15_minute_cache(monkeypatch):
         assert expected in text
     assert not page.error
     click(page, "Research")
-    assert fetches == ["TEST.NS"]
+    assert fetches == ["TEST.NS", "TEST.NS"]  # prices once, news once
 
 
 def test_numbers_still_show_when_ai_fails(monkeypatch):
@@ -108,3 +109,98 @@ def test_invalid_symbol_shows_message_and_clears_old_result():
     assert [e.value for e in page.error] == ["Enter a valid stock symbol."]
     assert not page.metric
     assert DISCLAIMER in all_text(page)
+
+
+def fake_yahoo(monkeypatch, news=(), missing=()):
+    class FakeTicker:
+        def __init__(self, symbol):
+            self.symbol = symbol
+            self.info = {"longName": f"{symbol} Company", "currency": "INR" if symbol.endswith(".NS") else "USD"}
+
+        def history(self, period):
+            if self.symbol in missing:
+                return pd.DataFrame()
+            return pd.DataFrame({"Close": [100.0, 110.0]}, index=pd.to_datetime(["2026-01-01", "2026-12-01"]))
+
+        @property
+        def news(self):
+            if isinstance(news, Exception):
+                raise news
+            return list(news)
+
+    monkeypatch.setattr(market_data.yf, "Ticker", FakeTicker)
+
+
+def fake_ai(system, user, schema):
+    return {
+        Explanation: Explanation(overview="A simple overview."),
+        NewsSummary: NewsSummary(points=[NewsPoint(text="It opened a plant.", sources=[1])]),
+        Comparison: Comparison(overview="They differ.", differences=["One grew faster."]),
+    }[schema]
+
+
+STORY = {"content": {"title": "A opens [big] plant", "canonicalUrl": {"url": "https://example.com/a(1)"},
+                     "pubDate": "2026-12-01T10:00:00Z", "provider": {"displayName": "Paper"}}}
+
+
+def research_symbol(symbol):
+    page = open_page()
+    page.text_input[0].set_value(symbol).run()
+    return click(page, "Research")
+
+
+def compare_symbols(text):
+    page = open_page()
+    page.text_input[1].set_value(text).run()
+    return click(page, "Compare")
+
+
+def test_news_shows_headline_and_summary_with_links(monkeypatch):
+    fake_yahoo(monkeypatch, news=[STORY])
+    monkeypatch.setattr(llm, "ask", fake_ai)
+    text = all_text(research_symbol("A.NS"))
+    assert "It opened a plant. ([source 1](https://example.com/a%281%29))" in text
+    assert r"[A opens \[big\] plant](https://example.com/a%281%29) (Paper, 01 Dec 2026)" in text
+
+
+def test_numbers_still_show_when_news_fails(monkeypatch):
+    fake_yahoo(monkeypatch, news=TimeoutError("slow"))
+    monkeypatch.setattr(llm, "ask", fake_ai)
+    text = all_text(research_symbol("A.NS"))
+    assert "10.00%" in text and "A simple overview." in text
+    assert "Yahoo Finance is not responding" in text
+
+
+def test_headlines_still_show_when_ai_has_no_key(monkeypatch):
+    fake_yahoo(monkeypatch, news=[STORY])
+    text = all_text(research_symbol("A.NS"))
+    assert "https://example.com/a%281%29" in text
+    assert "is missing" in text
+
+
+def test_sample_comparison_works_offline_without_key():
+    text = all_text(click(open_page(), "Use sample companies"))
+    for expected in ("Made-up data", "SAMPLE.NS", "RIVAL.NS", "STEADY.NS", "Not available", "is missing"):
+        assert expected in text
+    assert "$" not in text
+
+
+def test_comparison_continues_without_a_bad_symbol(monkeypatch):
+    fake_yahoo(monkeypatch, missing=["NOPE"])
+    monkeypatch.setattr(llm, "ask", fake_ai)
+    page = compare_symbols("A.NS, B, NOPE")
+    text = all_text(page)
+    assert "A.NS Company" in text and "B Company" in text and "One grew faster." in text
+    assert "NOPE: No data found" in page.error[0].value.replace("\\", "")
+    assert "different currencies" in page.info[0].value
+
+
+@pytest.mark.parametrize("text,message", [
+    ("A.NS", "Enter 2 to 4 different symbols"),
+    ("A.NS, NOPE", "At least 2 companies are needed"),
+])
+def test_comparison_needs_two_companies(monkeypatch, text, message):
+    fake_yahoo(monkeypatch, missing=["NOPE"])
+    page = compare_symbols(text)
+    assert message in page.error[-1].value
+    assert not page.table

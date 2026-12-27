@@ -3,7 +3,7 @@ import pytest
 import llm
 import research
 from market_data import make_facts
-from models import Explanation
+from models import Comparison, Explanation, NewsItem, NewsPoint, NewsSummary
 from sample import SAMPLE_INFO, sample_prices
 
 
@@ -85,3 +85,49 @@ class GoogleRateLimitError(Exception):
 def test_ai_errors_become_safe_messages(monkeypatch, facts, error, message):
     fake_ask(monkeypatch, error=error)
     assert research.explain(facts) == (None, message)
+
+
+NEWS = [NewsItem(title="Sample opens a plant", url="https://example.com/1"),
+        NewsItem(title="Sample profit rises", url="https://example.com/2")]
+
+
+def test_news_points_must_have_a_real_source_and_no_advice(monkeypatch, facts):
+    calls = fake_ask(monkeypatch, NewsSummary(points=[
+        NewsPoint(text="It opened a plant. Buy now.", sources=[2, 1, 9]),
+        NewsPoint(text="Invented story.", sources=[7]),
+        NewsPoint(text="No source.", sources=[]),
+        NewsPoint(text="Sell it.", sources=[1]),
+    ]))
+    summary, error = research.summarise_news(facts, NEWS)
+    assert error is None
+    assert summary.points == [NewsPoint(text="It opened a plant.", sources=[1, 2])]
+    assert "2. [no date] Sample profit rises" in calls[0][1]
+
+
+def test_advice_headlines_are_left_out():
+    advice = NewsItem(title="Is Sample a Better Buy for 2027?", url="https://example.com/3")
+    assert research.without_advice([*NEWS, advice]) == NEWS
+
+
+def test_comparison_is_cleaned_and_sees_every_company(monkeypatch, facts):
+    other = make_facts("OTHER", {"currency": "USD"}, [10, 20])
+    calls = fake_ask(monkeypatch, Comparison(
+        overview="They differ. Buy OTHER.", differences=["a", "b", "c", "d"], check_next=["Hold."]))
+    result, error = research.compare([facts, other])
+    assert error is None
+    assert result == Comparison(overview="They differ.", differences=["a", "b", "c"], check_next=[])
+    assert "Symbol: SAMPLE.NS" in calls[0][1] and "Symbol: OTHER" in calls[0][1]
+
+
+def test_comparison_table_marks_missing_values(facts):
+    table = research.comparison_table([facts, make_facts("OTHER", {"currency": "USD"}, [10, 20])])
+    row = table["Number"].index("Profit margin")
+    assert (table["SAMPLE.NS"][row], table["OTHER"][row]) == ("14.50%", "Not available")
+    assert table["OTHER"][table["Number"].index("1-year change")] == "100.00%"
+
+
+def test_news_and_comparison_ai_failures_are_safe(monkeypatch, facts):
+    fake_ask(monkeypatch, error=RuntimeError("SECRET123"))
+    expected = (None, "The AI request failed. Please try again. (RuntimeError)")
+    assert research.summarise_news(facts, NEWS) == expected
+    assert research.compare([facts, facts]) == expected

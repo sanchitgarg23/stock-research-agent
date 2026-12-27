@@ -18,9 +18,24 @@ SAMPLE_INFO = {
 }
 
 
-def sample_prices() -> pd.Series:
+# Two more made-up companies, used only on the Compare tab.
+SAMPLE_PEERS = {
+    "RIVAL.NS": (11, {
+        "longName": "Rival Snacks Limited (made-up)", "currency": "INR", "sector": "Consumer Defensive",
+        "marketCap": 90_000_000_000, "trailingPE": 41.2, "revenueGrowth": 0.24,
+        "profitMargins": 0.06, "debtToEquity": 110.0,
+    }),
+    "STEADY.NS": (23, {
+        "longName": "Steady Grains Limited (made-up)", "currency": "INR", "sector": "Consumer Defensive",
+        "marketCap": 400_000_000_000, "trailingPE": 17.9, "revenueGrowth": 0.03,
+        "profitMargins": 0.19,
+    }),
+}
+
+
+def sample_prices(seed: int = 7) -> pd.Series:
     """250 weekday prices. The fixed seed gives the same prices every time."""
-    rng = random.Random(7)
+    rng = random.Random(seed)
     day, price = date(2025, 1, 1), 500.0
     days, prices = [], []
     while len(prices) < 250:
