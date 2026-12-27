@@ -33,7 +33,7 @@ Open `.env` and paste a free key from https://aistudio.google.com/apikey after `
 .venv/bin/python -m streamlit run app.py
 ```
 
-Type a symbol and press Enter, then click **Research**. NSE symbols end in `.NS`, BSE symbols in `.BO`, and US symbols have no ending (`AAPL`). To compare, type symbols separated by commas, such as `TCS.NS, INFY.NS, WIPRO.NS`. The sample buttons show made-up data and need no internet.
+Start typing a company name, such as `infosys`, and choose the right listing from the options that appear. You can also type a symbol and click **Research**. NSE symbols end in `.NS`, BSE symbols in `.BO`, and US symbols have no ending (`AAPL`). To compare, choose or type several, separated by commas, such as `TCS.NS, INFY.NS, WIPRO.NS`. The sample buttons show made-up data and need no internet.
 
 ## Test
 

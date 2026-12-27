@@ -26,6 +26,7 @@ def offline_and_no_key(monkeypatch):
             raise AssertionError("A test tried to use the internet")
 
     monkeypatch.setattr(market_data.yf, "Ticker", NoInternet)
+    monkeypatch.setattr(market_data.yf, "Search", NoInternet)
     st.cache_data.clear()
 
 
@@ -205,6 +206,58 @@ def test_comparison_needs_two_companies(monkeypatch, text, message):
     page = compare_symbols(text)
     assert message in page.error[-1].value
     assert not page.table
+
+
+def fake_search(monkeypatch, *symbols):
+    class FakeSearch:
+        def __init__(self, name, **options):
+            self.quotes = [{"symbol": s, "longname": "Infosys Limited", "exchDisp": "NSE", "quoteType": "EQUITY"}
+                           for s in symbols]
+
+    monkeypatch.setattr(market_data.yf, "Search", FakeSearch)
+
+
+def options(page):
+    return [b.key for b in page.button if b.key]
+
+
+def type_in(page, box, text):
+    page.text_input[box].set_value(text).run()
+    assert not page.exception
+    return page
+
+
+def test_typing_a_name_shows_options_and_choosing_one_researches_it(monkeypatch):
+    fake_yahoo(monkeypatch)
+    fake_search(monkeypatch, "INFY", "INFY.NS")
+    monkeypatch.setattr(llm, "ask", fake_ai)
+    page = type_in(open_page(), 0, "infosys")
+    assert options(page) == ["one INFY", "one INFY.NS"]
+    page.button(key="one INFY.NS").click().run()
+    assert not page.exception
+    assert "INFY.NS Company" in all_text(page)
+    assert page.text_input[0].value == "INFY.NS"
+    assert options(page) == []
+
+
+def test_no_options_for_one_letter_no_match_or_failed_search(monkeypatch):
+    page = type_in(open_page(), 0, "infosys")  # the search fails here
+    assert options(page) == [] and not page.error
+    fake_search(monkeypatch)
+    assert options(type_in(page, 0, "zzzz")) == []
+    fake_search(monkeypatch, "INFY")
+    assert options(type_in(page, 0, "i")) == []
+
+
+def test_comparison_options_fill_in_the_last_name(monkeypatch):
+    fake_yahoo(monkeypatch)
+    fake_search(monkeypatch, "INFY", "INFY.NS")
+    monkeypatch.setattr(llm, "ask", fake_ai)
+    page = type_in(open_page(), 1, "A.NS, infosys")
+    page.button(key="several INFY.NS").click().run()
+    assert page.text_input[1].value == "A.NS, INFY.NS, "
+    assert options(page) == []
+    assert "INFY.NS Company" in all_text(click(page, "Compare"))
 
 
 def ask_agent(page, question, monkeypatch, *replies):

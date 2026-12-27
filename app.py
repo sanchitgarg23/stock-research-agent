@@ -10,7 +10,7 @@ import agent
 import market_data
 import research
 from checker import CITATION, Evidence
-from models import Facts, NewsItem
+from models import Facts, Match, NewsItem
 from sample import SAMPLE_INFO, SAMPLE_PEERS, SAMPLE_SYMBOL, sample_prices
 
 DISCLAIMER = "For learning only. Not financial advice. Data may be delayed or wrong."
@@ -72,6 +72,17 @@ def load_news(symbol: str) -> tuple[list[NewsItem], str | None]:
         return [], str(error)
     except Exception as error:
         return [], unexpected(error)
+
+
+def find_options(text: str) -> list[Match]:
+    """Find stocks that fit what the user typed. Options are an extra, so a failure shows none."""
+    name = " ".join(text.split())
+    if len(name) < 2:
+        return []
+    try:
+        return cached_search(name)[:5]
+    except Exception:
+        return []
 
 
 def run_research(symbol: str | None) -> None:
@@ -255,17 +266,46 @@ def show_comparison(result: dict) -> None:
     show_time(companies[0], result["is_sample"])
 
 
+def show_options(box: str, typed: str, on_click) -> None:
+    """Show one button for each stock that fits the typed text."""
+    options = find_options(typed)
+    if options:
+        st.caption("Choose a stock:")
+    for match in options:
+        label = f"{match.name} · {match.symbol}" + (f" ({match.exchange})" if match.exchange else "")
+        st.button(plain(label), key=f"{box} {match.symbol}", on_click=on_click, args=(match.symbol,), width="stretch")
+
+
+def choose_company(symbol: str) -> None:
+    """Put the chosen symbol in the box and research it on this run."""
+    st.session_state["symbol"] = st.session_state["chosen"] = symbol
+
+
+def add_company(symbol: str) -> None:
+    """Replace the name being typed with the chosen symbol, ready for the next one."""
+    earlier = [part.strip() for part in st.session_state["symbols"].split(",")[:-1]]
+    st.session_state["symbols"] = ", ".join([*earlier, symbol, ""])
+
+
 def one_company_tab() -> None:
-    symbol = st.text_input("Stock symbol (type it, then press Enter)", placeholder="TCS.NS")
-    st.caption("NSE: TCS.NS, BSE: TCS.BO, US: AAPL")
+    symbol = st.text_input(
+        "Company name or stock symbol", placeholder="Infosys or INFY.NS", key="symbol", live="400ms"
+    )
+    options = st.container()
     left, right = st.columns(2)
     research_clicked = left.button(
         "Research", type="primary", disabled=not symbol.strip(), width="stretch"
     )
     sample_clicked = right.button("Use sample company", width="stretch")
-    if research_clicked or sample_clicked:
+    chosen = st.session_state.pop("chosen", None)
+    if research_clicked or sample_clicked or chosen:
         with st.spinner("Working..."):
             run_research(None if sample_clicked else symbol)
+    # Hide the options once the symbol in the box is the one shown below.
+    shown = st.session_state.get("result")
+    if not shown or shown["facts"].symbol != symbol.strip().upper():
+        with options:
+            show_options("one", symbol, choose_company)
     if "error" in st.session_state:
         st.error(st.session_state["error"])
     if "result" in st.session_state:
@@ -274,9 +314,12 @@ def one_company_tab() -> None:
 
 def compare_tab() -> None:
     text = st.text_input(
-        "2 to 4 stock symbols, separated by commas (then press Enter)",
+        "2 to 4 company names or stock symbols, separated by commas",
         placeholder="TCS.NS, INFY.NS, WIPRO.NS",
+        key="symbols",
+        live="400ms",
     )
+    show_options("several", text.split(",")[-1], add_company)
     left, right = st.columns(2)
     compare_clicked = left.button(
         "Compare", type="primary", disabled=not text.strip(), width="stretch"

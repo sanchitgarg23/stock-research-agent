@@ -6,7 +6,6 @@
 - Prices use the default `history(period="1y")`, which is adjusted for dividends and splits.
 - The spec's file list says `research.py` should "check numbers", but section 7 gives no rule for it. Only the listed checks (3 items, no advice) are done; numbers in the AI's text are not verified.
 - The sample company also asks the AI for an explanation if a key is set.
-- Streamlit reads the symbol box only after Enter or a click elsewhere, so the label says to press Enter.
 - Text from Yahoo and the AI is shown as plain text, so it cannot add links or images to the page.
 
 ## Added after the first version: comparison and news
@@ -27,3 +26,4 @@
 - Results can be in a different currency from the share price (Infosys reports in US dollars), so yearly results show their own currency.
 - Yahoo's "revenue growth" is for the latest quarter, so the label now says so.
 - The chat remembers the last 3 questions, and all sources until it is cleared.
+- Matching stocks appear while the user types a name, after a short pause. The user picks the listing, because one company can trade on several exchanges in different currencies.
